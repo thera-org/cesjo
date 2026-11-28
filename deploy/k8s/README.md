@@ -1,5 +1,11 @@
 # Deploy do CESJO SGI no cluster on-prem
 
+> **No ar em 28/11/2026:** <https://cesjo.therash.com.br> (HTTP 200; login do Coordenador
+> `coordenacao` validado, com troca de senha obrigatória no primeiro acesso). O deploy local
+> (homelab + containerd) foi usado enquanto o ARC não recebia os jobs; o pipeline deste PR
+> substitui as imagens. Runbook no Atlas: `docs/infrastructure/onprem/cesjo-operacao.md`.
+
+
 Este diretório é aplicado pelo workflow **Deploy homologação** (`.github/workflows/deploy.yml`)
 no runner `k8s-test-docker` do ARC. O CI (`ci.yml`) roda os testes no ARC; o compose completo
 (`implantacao`) e o Playwright continuam no GitHub-hosted por enquanto.
