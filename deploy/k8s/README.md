@@ -1,5 +1,7 @@
 # Deploy do CESJO SGI no cluster on-prem
 
+> **Diagrama:** Atlas `docs/infrastructure/onprem/cesjo-arquitetura.md` / PNG `cesjo-arquitetura.png`.
+>
 > **No ar em 28/11/2026:** <https://cesjo.therash.com.br> (HTTP 200; login do Coordenador
 > `coordenacao` validado, com troca de senha obrigatória no primeiro acesso). O deploy local
 > (homelab + containerd) foi usado enquanto o ARC não recebia os jobs; o pipeline deste PR
