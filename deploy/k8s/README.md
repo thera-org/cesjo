@@ -24,7 +24,8 @@ Caddy com o Angular; o `/api` e o `/saude` são proxy para `cesjo-backend:8080`.
 - Registro DNS `cesjo.therash.com.br` (CNAME para `hub.therash.com.br`, proxied).
 - Secrets no GitHub do repo:
   - `CESJO_KUBECONFIG`: kubeconfig do `cesjo-deployer` (server `https://kubernetes.default.svc`).
-  - `GHCR_PULL_TOKEN`: PAT com `read:packages` (o `GITHUB_TOKEN` do workflow só publica).
+- **GHCR público:** o repo é público e o workflow marca os pacotes como públicos; o cluster puxa sem PAT.
+  Se um dia as imagens forem privadas, crie um pull secret `ghcr-pull` e devolva `imagePullSecrets` nos Deployments.
 - Variable `CESJO_HOST` (opcional; default `cesjo.therash.com.br`). O mesmo host tem de estar no
   router do `vps0`; ao trocar, mude os dois.
 

@@ -73,8 +73,6 @@ spec:
         app.kubernetes.io/name: cesjo
         app.kubernetes.io/component: web
     spec:
-      imagePullSecrets:
-        - name: ghcr-pull
       securityContext:
         seccompProfile:
           type: RuntimeDefault

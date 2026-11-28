@@ -27,8 +27,6 @@ spec:
     spec:
       nodeSelector:
         kubernetes.io/hostname: onprem3
-      imagePullSecrets:
-        - name: ghcr-pull
       terminationGracePeriodSeconds: 30
       securityContext:
         runAsUser: 10001

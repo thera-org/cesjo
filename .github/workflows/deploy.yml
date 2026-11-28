@@ -79,20 +79,24 @@ jobs:
           printf '%s' "${{ secrets.CESJO_KUBECONFIG }}" > ~/.kube/config
           chmod 600 ~/.kube/config
 
-      - name: Image pull secret do GHCR
+      # O repo é público e os pacotes ficam públicos para homolog: o cluster
+      # puxa sem imagePullSecret/PAT. Se um dia forem privados, crie o secret
+      # ghcr-pull e devolva imagePullSecrets nos Deployments.
+      - name: Tornar os pacotes do GHCR públicos
+        continue-on-error: true
         env:
-          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
-          GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$GHCR_PULL_TOKEN" ]; then
-            echo "::error::Defina o secret GHCR_PULL_TOKEN (PAT com read:packages) no repositório."
-            exit 1
-          fi
-          kubectl -n cesjo create secret docker-registry ghcr-pull \
-            --docker-server=ghcr.io \
-            --docker-username="$GHCR_USERNAME" \
-            --docker-password="$GHCR_PULL_TOKEN" \
-            --dry-run=client -o yaml | kubectl apply -f -
+          for pkg in cesjo-backend cesjo-frontend; do
+            echo "== $pkg"
+            code=$(curl -sS -o /tmp/pkg.json -w '%{http_code}' -X PATCH \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/orgs/thera-org/packages/container/$pkg" \
+              -d '{"visibility":"public"}')
+            echo "HTTP $code"
+            cat /tmp/pkg.json || true
+          done
 
       - name: Aplicar manifests
         run: |
