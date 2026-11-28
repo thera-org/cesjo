@@ -1,0 +1,13 @@
+# Armazenamento dos arquivos cifrados da aplicação (SGI_ARQUIVOS_DIRETORIO).
+# local-path: o volume fica preso ao nó onde o backend rodar (onprem3).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cesjo-arquivos
+  namespace: cesjo
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 10Gi

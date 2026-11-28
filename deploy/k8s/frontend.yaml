@@ -1,0 +1,137 @@
+# Caddy servindo o build do Angular e repassando /api e /saude para o backend.
+# O TLS público é terminado no Traefik do vps0; aqui o Caddy só fala HTTP na :8080.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cesjo-caddy
+  namespace: cesjo
+data:
+  Caddyfile: |
+    :8080 {
+      encode zstd gzip
+
+      header {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "DENY"
+        Referrer-Policy "same-origin"
+        Permissions-Policy "camera=(), microphone=(), geolocation=()"
+        -Server
+      }
+
+      # Saúde para o monitor externo: só o estado agregado do Actuator.
+      handle /saude {
+        rewrite * /actuator/health
+        reverse_proxy cesjo-backend:8080 {
+          header_up X-Forwarded-Proto https
+          header_up X-Forwarded-Host {host}
+        }
+        header Cache-Control "no-store"
+      }
+
+      # API: o backend recebe o caminho /api como está (mesma convenção do compose).
+      handle /api/* {
+        request_body {
+          max_size 12MB
+        }
+        reverse_proxy cesjo-backend:8080 {
+          header_up X-Forwarded-Proto https
+          header_up X-Forwarded-Host {host}
+        }
+      }
+
+      # Angular: SPA com fallback para index.html e cache dos bundles com hash.
+      handle {
+        root * /srv
+        @comHash path /main-*.js /polyfills-*.js /chunk-*.js /styles-*.css /media/*
+        @semHash not path /main-*.js /polyfills-*.js /chunk-*.js /styles-*.css /media/*
+        header @comHash Cache-Control "public, max-age=31536000, immutable"
+        header @semHash Cache-Control "no-cache"
+        try_files {path} /index.html
+        file_server
+      }
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cesjo-web
+  namespace: cesjo
+  labels:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: web
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cesjo
+      app.kubernetes.io/component: web
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cesjo
+        app.kubernetes.io/component: web
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: caddy
+          image: ghcr.io/thera-org/cesjo-frontend:homolog
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: caddyfile
+              mountPath: /etc/caddy/Caddyfile
+              subPath: Caddyfile
+              readOnly: true
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: caddyfile
+          configMap:
+            name: cesjo-caddy
+            items:
+              - key: Caddyfile
+                path: Caddyfile
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cesjo-web
+  namespace: cesjo
+  labels:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: web
+spec:
+  selector:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

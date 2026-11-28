@@ -1,0 +1,95 @@
+# Backend Spring Boot do CESJO SGI no cluster on-prem.
+# A imagem é construída e publicada pelo workflow Deploy (GHCR).
+# O contrato de ambiente vem do Secret `cesjo-db` (namespace cesjo), criado no Atlas.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cesjo-backend
+  namespace: cesjo
+  labels:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: backend
+spec:
+  replicas: 1
+  # Recreate: um único PVC RWO e Flyway não devem rodar em duas instâncias ao mesmo tempo.
+  strategy:
+    type: Recreate
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: cesjo
+      app.kubernetes.io/component: backend
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: cesjo
+        app.kubernetes.io/component: backend
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: onprem3
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/thera-org/cesjo-backend:homolog
+          imagePullPolicy: Always
+          envFrom:
+            - secretRef:
+                name: cesjo-db
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: http
+            initialDelaySeconds: 120
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 2Gi
+          volumeMounts:
+            - name: arquivos
+              mountPath: /var/lib/sgi/arquivos
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+      volumes:
+        - name: arquivos
+          persistentVolumeClaim:
+            claimName: cesjo-arquivos
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: cesjo-backend
+  namespace: cesjo
+  labels:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: backend
+spec:
+  selector:
+    app.kubernetes.io/name: cesjo
+    app.kubernetes.io/component: backend
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

@@ -1,0 +1,24 @@
+# Ingress no Traefik do cluster on-prem. O host é renderizado pelo workflow
+# (CESJO_HOST) antes do apply. O Traefik do vps0 termina o TLS público e
+# encaminha para o Traefik do cluster via wg1; aqui a entrada é a websecure
+# (o vps0 usa o certificado default do k3s com insecure-skip-verify).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cesjo
+  namespace: cesjo
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+spec:
+  ingressClassName: traefik
+  rules:
+    - host: __CESJO_HOST__
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cesjo-web
+                port:
+                  number: 80

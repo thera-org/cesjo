@@ -1,0 +1,6 @@
+# Labels dos runners self-hosted do ARC (cluster on-prem).
+# O actionlint precisa da lista para não marcar `runs-on` como desconhecido.
+self-hosted-runner:
+  labels:
+    - k8s-test
+    - k8s-test-docker
