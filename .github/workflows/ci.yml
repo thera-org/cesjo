@@ -16,11 +16,15 @@ concurrency:
 jobs:
   backend:
     name: backend
-    runs-on: ubuntu-latest
+    # ARC do cluster (Docker-in-Docker): Testcontainers sobe o Postgres dos testes.
+    runs-on: k8s-test-docker
     timeout-minutes: 30
     defaults:
       run:
         working-directory: backend
+    env:
+      # O Ryuk não alcança o dind do runner; o Testcontainers limpa no fim do job.
+      TESTCONTAINERS_RYUK_DISABLED: "true"
     steps:
       - uses: actions/checkout@v7
 
@@ -49,7 +53,8 @@ jobs:
 
   frontend:
     name: frontend
-    runs-on: ubuntu-latest
+    # ARC leve do cluster (Node/Angular, sem Docker).
+    runs-on: k8s-test
     timeout-minutes: 20
     defaults:
       run:
@@ -97,6 +102,7 @@ jobs:
   # Chromium (celular e desktop), WebKit (iPhone) e Firefox, com a API simulada no navegador.
   acessibilidade:
     name: acessibilidade
+    # Playwright instala navegadores do sistema; por enquanto fica no GitHub-hosted.
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -133,6 +139,8 @@ jobs:
   # pilha inteira com domínio localhost para conferir Caddy, proxy de /api, Actuator e Postgres.
   implantacao:
     name: implantacao
+    # Compose completo (Postgres + Caddy + backup) é pesado para o ARC; fica no GitHub-hosted.
+    # O deploy de verdade roda em deploy.yml no k8s-test-docker.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:

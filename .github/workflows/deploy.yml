@@ -1,0 +1,113 @@
+name: Deploy homologação
+
+# Publica as imagens no GHCR e aplica os manifests k8s no cluster on-prem.
+# Roda depois do CI na main (ou manualmente). O runner é o ARC do cluster
+# (k8s-test-docker: Docker-in-Docker para build das imagens).
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: deploy-cesjo-homolog
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_BACKEND: ghcr.io/thera-org/cesjo-backend
+  IMAGE_FRONTEND: ghcr.io/thera-org/cesjo-frontend
+  # Troque a URL em Settings > Variables > CESJO_HOST. O mesmo host precisa
+  # existir no router do Traefik do vps0 (atlas/apps/infra/hub/traefik).
+  CESJO_HOST: ${{ vars.CESJO_HOST || 'cesjo.therash.com.br' }}
+
+jobs:
+  deploy:
+    name: deploy
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: k8s-test-docker
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Configurar Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login no GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build e push do backend
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          file: backend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_BACKEND }}:homolog
+            ${{ env.IMAGE_BACKEND }}:${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Build e push do frontend
+        uses: docker/build-push-action@v6
+        with:
+          context: frontend
+          file: frontend/Dockerfile
+          push: true
+          tags: |
+            ${{ env.IMAGE_FRONTEND }}:homolog
+            ${{ env.IMAGE_FRONTEND }}:${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Instalar kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: latest
+
+      - name: Escrever kubeconfig do deployer
+        run: |
+          mkdir -p ~/.kube
+          printf '%s' "${{ secrets.CESJO_KUBECONFIG }}" > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Image pull secret do GHCR
+        env:
+          GHCR_PULL_TOKEN: ${{ secrets.GHCR_PULL_TOKEN }}
+          GHCR_USERNAME: ${{ vars.GHCR_USERNAME || github.actor }}
+        run: |
+          if [ -z "$GHCR_PULL_TOKEN" ]; then
+            echo "::error::Defina o secret GHCR_PULL_TOKEN (PAT com read:packages) no repositório."
+            exit 1
+          fi
+          kubectl -n cesjo create secret docker-registry ghcr-pull \
+            --docker-server=ghcr.io \
+            --docker-username="$GHCR_USERNAME" \
+            --docker-password="$GHCR_PULL_TOKEN" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Aplicar manifests
+        run: |
+          kubectl apply -f deploy/k8s/pvc.yaml
+          kubectl apply -f deploy/k8s/backend.yaml
+          kubectl apply -f deploy/k8s/frontend.yaml
+          sed "s/__CESJO_HOST__/${CESJO_HOST}/g" deploy/k8s/ingress.yaml | kubectl apply -f -
+
+      - name: Aguardar rollout
+        run: |
+          kubectl -n cesjo rollout status deploy/cesjo-backend --timeout=600s
+          kubectl -n cesjo rollout status deploy/cesjo-web --timeout=180s
+
+      - name: Resumo
+        run: |
+          echo "### CESJO SGI — homologação" >> "$GITHUB_STEP_SUMMARY"
+          echo "https://${CESJO_HOST}" >> "$GITHUB_STEP_SUMMARY"
+          kubectl -n cesjo get pods,svc,ingress
